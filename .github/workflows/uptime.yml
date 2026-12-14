@@ -1,0 +1,66 @@
+name: uptime
+# External heartbeat for ovh1: runs outside the host it watches, so a full host outage still alerts.
+# A failing check opens one "outage" issue assigned to the owner (GitHub emails the assignee);
+# recovery closes it. Manual run with test_alert=true proves the alert path.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Open a test outage issue to prove alerting"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check endpoints (3 tries each)
+        run: |
+          : > failed.txt
+          while read -r url expect; do
+            case "$url" in ''|\#*) continue;; esac
+            code=000
+            for i in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" || true)
+              [ "$code" = "$expect" ] && break
+              sleep 15
+            done
+            [ "$code" = "$expect" ] || echo "- $url returned $code (expected $expect)" >> failed.txt
+          done < endpoints.txt
+          if [ "${{ inputs.test_alert }}" = "true" ]; then echo "- TEST ALERT from a manual run, not a real outage" >> failed.txt; fi
+          cat failed.txt
+      - name: Open or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh issue list --label outage --state open --json number -q '.[0].number')
+          if [ -s failed.txt ]; then
+            if [ -z "$open" ]; then
+              gh label create outage --color B60205 --force >/dev/null 2>&1 || true
+              gh issue create --label outage --assignee AnasCharfi \
+                --title "ovh1 check failing: $(head -1 failed.txt | cut -c3-90)" \
+                --body "$(date -u '+%Y-%m-%d %H:%M UTC'): failing checks
+          $(cat failed.txt)"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "All checks pass again at $(date -u '+%Y-%m-%d %H:%M UTC')."
+          fi
+      - name: Keep the schedule alive
+        # GitHub disables cron workflows after 60 days without commits; refresh a stamp every 30 days.
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 2592000 ]; then
+            date -u +%FT%TZ > keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add keepalive.txt && git commit -m "chore: keep uptime schedule alive" && git push
+          fi
