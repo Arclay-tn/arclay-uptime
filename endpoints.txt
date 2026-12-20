@@ -2,7 +2,6 @@
 https://arclay.tn/api/health 200
 https://automatic-qa.arclay.tn/health/ready 200
 https://prospecting.arclay.tn/health 200
-https://luxen-shop.tn/api/health 200
 https://www.fa-creation.com/api/health 200
 https://www.miles-of-style.com/api/health 200
 https://studio.arclay.tn/api/health 200
