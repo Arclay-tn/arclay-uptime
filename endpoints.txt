@@ -1,4 +1,4 @@
-# url expected-status  (public health endpoints of Arclay services hosted on ovh1)
+# url expected-status  (public health endpoints of Arclay services)
 https://arclay.tn/api/health 200
 https://automatic-qa.arclay.tn/health/ready 200
 https://prospecting.arclay.tn/health 200
